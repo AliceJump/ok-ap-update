@@ -3,7 +3,7 @@ import os
 import numpy as np
 from src.interaction.game_interaction import GameInteraction
 
-version = "v0.3.8"
+version = "v0.3.9"
 
 
 # 不需要修改version, Github Action打包会自动修改
@@ -114,5 +114,6 @@ config = {
     "trigger_tasks": [  # 不断执行的触发式任务
         ["src.tasks.trigger.skip_dialog_task", "SkipDialogTask"],
         ["src.tasks.trigger.star_link_assist_task", "StarLinkAssistTask"],
+        ["src.tasks.trigger.auto_sprint_task", "AutoSprintTask"],
     ],
 }
