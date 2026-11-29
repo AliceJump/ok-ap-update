@@ -4,7 +4,7 @@ from ok.feature.Box import Box
 
 from src.interaction.game_interaction import GameInteraction
 
-version = "v0.5.1"
+version = "v0.5.2"
 
 
 def blur_area(width, height):
