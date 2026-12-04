@@ -4,7 +4,7 @@ from ok.feature.Box import Box
 
 from src.interaction.game_interaction import GameInteraction
 
-version = "v0.8.1"
+version = "v0.9.0"
 
 
 def blur_area(width, height):
@@ -106,7 +106,9 @@ config = {
     ],
     "custom_tabs": [
         ["src.gui.character_tab", "CharacterTab"],
+        ["src.gui.combat_tab", "CombatTab"],
         ["src.gui.route_tab", "RouteTab"],
+        ["src.gui.workshop_tab", "WorkshopTab"],
         ["src.gui.account_config_tab", "AccountConfigTab"],
     ],
     "trigger_tasks": [  # 不断执行的触发式任务
