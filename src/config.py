@@ -9,7 +9,7 @@ from ok.feature.Box import Box
 
 from src.interaction.game_interaction import GameInteraction
 
-version = "v0.9.5"
+version = "v0.9.6"
 
 
 class GuiConfig(TypedDict):
