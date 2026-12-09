@@ -14,7 +14,7 @@ from src.interaction.child_session import (
 )
 from src.interaction.game_interaction import GameInteraction
 
-version = "v0.10.0"
+version = "v0.10.1"
 
 
 class GuiConfig(TypedDict):
