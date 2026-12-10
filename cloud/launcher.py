@@ -1,0 +1,244 @@
+"""Offer the official stream alongside native windows in ok-script's device picker."""
+
+import threading
+import time
+
+import win32con
+import win32gui
+from ok import OK, og
+from ok.core.events import communicate
+from ok.core.notifications import alert_error
+from ok.device.capture_methods.browser import BrowserWindowAdapter
+from ok.device.DeviceManager import DeviceManager
+
+from src.interaction.cloud_game import CloudCapture, CloudInteraction
+
+# ok-script creates its named EventSignal attributes when the event bus starts.
+_devices_updated = communicate.adb_devices  # ty: ignore[missing-attribute]
+
+
+def _bind_task_input(session):
+    from ok.task.task import BaseTask
+
+    from src.interaction import mouse
+
+    previous_handlers = mouse.window_input_handlers
+
+    def controls(hwnd):
+        backend = getattr(og.device_manager, "interaction", None)
+        if (
+            not hwnd
+            or hwnd != session.hwnd
+            or not isinstance(backend, CloudInteraction)
+            or backend.capture is None
+            or backend.capture.session is not session
+        ):
+            raise ConnectionError("任务的目标窗口与云游戏窗口不一致")
+        return backend
+
+    def mouse_delta(hwnd, dx=1, dy=1, activate=True, only_activate=False, delay=0.005, steps=5):
+        if not hwnd or hwnd != session.hwnd:
+            return False
+        backend = controls(hwnd)
+        return backend.capture.connected() if only_activate else backend.delta(dx, dy, steps, delay)
+
+    def at_position(hwnd, func, x, y, sleep_time=0.5, *args, **kwargs):
+        backend = controls(hwnd)
+        if func.__module__ == "pyautogui" and func.__name__ == "click":
+            return backend.click(x, y)
+        if (
+            getattr(func, "__func__", None) in (BaseTask.scroll, BaseTask.scroll_relative)
+            and func.__self__.executor.interaction is backend
+        ):
+            return func(*args, **kwargs)
+        raise ValueError(f"云游戏不支持此鼠标操作 {func.__name__}")
+
+    mouse.window_input_handlers = {
+        "active_and_send_mouse_delta": mouse_delta,
+        "click_down": lambda hwnd, x, y, key="left": controls(hwnd).mouse_down(x, y, key=key),
+        "click_up": lambda hwnd, key="left": controls(hwnd).mouse_up(key=key),
+        "smooth_drag": lambda hwnd, start, end, duration=0.12: controls(hwnd).drag_to(start, end, duration),
+        "run_at_window_pos": at_position,
+    }
+
+    def unbind():
+        mouse.window_input_handlers = previous_handlers
+
+    return unbind
+
+
+class WindowChoiceApp(OK):
+    def __init__(self, config, *, cloud_profile=None):
+        self.cloud_profile = cloud_profile
+        super().__init__(config)
+
+    def init_device_manager(self):
+        if self.device_manager is None:
+            self.device_manager = WindowDevices(
+                self.config, self.exit_event, self.global_config, cloud_profile=self.cloud_profile
+            )
+            og.device_manager = self.device_manager
+
+
+class WindowDevices(DeviceManager):
+    exit_event: threading.Event
+
+    def __init__(self, config, exit_event, global_config, *, cloud_profile=None):
+        super().__init__(config, exit_event, global_config)
+        self.cloud_profile = cloud_profile
+        self._switch = threading.RLock()
+        self._closed = False
+        self._session = None
+        self._unbind = None
+        if cloud_profile is not None:  # The legacy launcher explicitly requests this device.
+            self.config["preferred"] = "browser"
+
+    @property
+    def cloud_selected(self):
+        return self.config.get("preferred") == "browser"
+
+    def update_browser_device(self):
+        # The stream uses WebRTC even on desktops where WGC is unavailable.
+        app = og.app
+        self.device_dict["browser"] = {
+            "imei": "browser",
+            "device": "browser",
+            "nick": app.tr("官方云游戏") if app else "官方云游戏",
+            "width": 1920,
+            "height": 1080,
+            "resolution": "1920x1080",
+            "connected": bool(self._session and self._session.connected()),
+        }
+
+    def set_capture(self, capture):
+        if not self.cloud_selected:
+            super().set_capture(capture)
+
+    def set_interaction(self, interaction):
+        if not self.cloud_selected:
+            super().set_interaction(interaction)
+
+    def set_preferred_device(self, imei=None, index=-1):
+        if index != -1:
+            imei = self.get_devices()[index]["imei"]
+        current = self.get_preferred_device()
+        if imei is None and current is None and not self.cloud_selected:
+            imei = next((d["imei"] for d in self.get_devices() if d["device"] != "browser"), None)
+            if imei is None:
+                return
+        executor = self.executor
+        app = og.app
+        starting = getattr(getattr(app, "start_controller", None), "starting", False)
+        if (
+            imei is not None
+            and current
+            and current["imei"] != imei
+            and "browser" in (imei, current["imei"])
+            and executor
+            and (
+                starting
+                or not executor.paused
+                or executor.current_task
+                or executor.current_job
+                or executor.exclusive_owner
+            )
+        ):
+            alert_error(app.tr("请先停止正在运行的任务。") if app else "请先停止正在运行的任务。")
+            _devices_updated.emit(True)
+            return
+        super().set_preferred_device(imei=imei)
+
+    def do_start(self, notify=True):
+        with self._switch:
+            while not self._closed and not self.exit_event.is_set():
+                preferred = self.get_preferred_device()
+                if not preferred or preferred["device"] != "browser":
+                    self._disconnect_cloud()
+                    super().do_start(notify=False)
+                else:
+                    try:
+                        self._connect_cloud()
+                    except Exception as exc:
+                        self._disconnect_cloud()
+                        alert_error(str(exc))
+                    preferred["connected"] = bool(self._session and self._session.connected())
+                # Selection can change on the UI thread while Edge is starting.
+                if self.get_preferred_device() is preferred:
+                    break
+            if notify:
+                _devices_updated.emit(True)
+
+    def _connect_cloud(self):
+        from cloud.browser import PROFILE, BrowserSession
+
+        if self._session is not None:
+            if self._session.connected() and isinstance(self.interaction, CloudInteraction):
+                return
+            self._disconnect_cloud()
+        if self.interaction is not None:
+            self.interaction.on_destroy()
+        self.interaction = None
+        # Restore the host tracker before stopping it. DeviceManager.close() also
+        # signs out the Windows child session; switching devices must leave it running.
+        self._leave_child_session()
+        if self.hwnd_window is not None:
+            self.hwnd_window.stop()
+        self.hwnd_window = None
+        if self.capture_method is not None:
+            self.capture_method.close()
+            self.capture_method = None
+        communicate.overlay_source_changed.emit()  # ty: ignore[missing-attribute]
+        self._session = session = BrowserSession(self.cloud_profile or PROFILE)
+        self._unbind = _bind_task_input(session)
+        session.start_browser()
+        if self.exit_event.is_set() or not self.cloud_selected:
+            return
+        window = BrowserWindowAdapter(session)
+        self.capture_method = CloudCapture(window, self.exit_event, session)
+        self.interaction = CloudInteraction(self.capture_method, window)
+        # Show the newly selected game once. Refreshing a minimized game leaves it minimized.
+        win32gui.ShowWindow(session.hwnd, win32con.SW_SHOWNOACTIVATE)
+
+    def _disconnect_cloud(self):
+        if self._session is None:
+            return
+        try:
+            self._session.close()  # Releases input before disposing this private Edge context.
+        finally:
+            self.capture_method = self.interaction = self._session = None
+            if self._unbind is not None:
+                self._unbind()
+                self._unbind = None
+            if "browser" in self.device_dict:
+                self.device_dict["browser"]["connected"] = False
+
+    def stop_hwnd(self):
+        with self._switch:
+            if self._session is not None or self.cloud_selected:
+                self._disconnect_cloud()
+            else:
+                super().stop_hwnd()
+
+    def close(self):
+        with self._switch:
+            self._closed = True
+            try:
+                self._disconnect_cloud()
+            finally:
+                super().close()
+
+
+def check(session, timeout, enter):
+    from types import SimpleNamespace
+
+    capture = CloudCapture(SimpleNamespace(hwnd=session.hwnd), threading.Event(), session)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        frame = capture.get_frame()
+        if frame is not None and frame.std() > 2:
+            print(f"云游戏取帧成功 {frame.shape[1]}×{frame.shape[0]} BGR")
+            return
+        if enter and session.call("resume"):
+            enter = False
+        time.sleep(0.4)
+    raise TimeoutError("未取得云游戏画面。请在云窗口完成登录、开始游戏或排队。")
