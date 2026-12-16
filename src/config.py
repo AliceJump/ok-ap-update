@@ -18,7 +18,7 @@ from src.patches.window_capture_patch import install_window_capture_patch
 
 install_window_capture_patch()
 
-version = "v0.10.10"
+version = "v0.11.0"
 
 
 class GuiConfig(TypedDict):
@@ -201,13 +201,14 @@ config: AppConfig = {
         ["src.tasks.onetime.daily_task", "DailyTask"],
         ["src.tasks.onetime.home_daily_task", "HomeDailyTask"],
         ["src.tasks.onetime.home_hatch_task", "HomeHatchTask"],
+        ["src.tasks.onetime.home_incubate_task", "HomeIncubateTask"],
         ["src.tasks.onetime.commission_daily_task", "CommissionDailyTask"],
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
         ["src.tasks.onetime.home_order_task", "HomeOrderTask"],
-        ["src.tasks.onetime.home_mill_task", "HomeMillTask"],
         ["src.tasks.onetime.seed_shop_task", "SeedShopTask"],
-        ["src.tasks.onetime.run_route_task", "RunRouteTask"],
-        ["src.tasks.onetime.run_patrol_task", "RunPatrolTask"],
+        ["src.tasks.onetime.super_queue_task", "SuperQueueTask"],
+        ["src.tasks.onetime.home_inventory_task", "HomeProductionTask"],
+        ["src.tasks.onetime.home_inventory_task", "HomeInventoryTask"],
         ["src.tasks.test.test_screenshot_task", "TestScreenshotTask"],
         ["src.tasks.test.test_interaction_task", "TestInteractionTask"],
         ["src.tasks.test.test_treasure_band_task", "TestTreasureBandTask"],
@@ -215,6 +216,8 @@ config: AppConfig = {
         ["src.tasks.test.test_teleport_task", "TestTeleportTask"],
     ],
     "custom_tabs": [
+        ["src.gui.super_queue_tab", "SuperQueueTab"],
+        ["src.gui.home_terminal_tab", "HomeTerminalTab"],
         ["src.gui.character_tab", "CharacterTab"],
         ["src.gui.combat_tab", "CombatTab"],
         ["src.gui.route_tab", "RouteTab"],
