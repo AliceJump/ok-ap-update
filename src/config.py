@@ -18,7 +18,7 @@ from src.patches.window_capture_patch import install_window_capture_patch
 
 install_window_capture_patch()
 
-version = "v0.11.2"
+version = "v0.11.3"
 
 
 class GuiConfig(TypedDict):
