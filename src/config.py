@@ -21,7 +21,7 @@ from src.patches.window_capture_patch import install_window_capture_patch
 install_language_patch()
 install_window_capture_patch()
 
-version = "v0.11.6"
+version = "v0.11.7"
 
 
 class GuiConfig(TypedDict):
@@ -208,6 +208,7 @@ config: AppConfig = {
         ["src.tasks.onetime.home_inventory_task", "HomeProductionTask"],
         ["src.tasks.onetime.home_inventory_task", "HomeInventoryTask"],
         ["src.tasks.onetime.chiyo_task", "ChiyoTask"],
+        ["src.tasks.onetime.kibo_hut_lock_task", "KiboHutLockTask"],
         ["src.tasks.test.test_screenshot_task", "TestScreenshotTask"],
         ["src.tasks.test.test_interaction_task", "TestInteractionTask"],
         ["src.tasks.test.test_treasure_band_task", "TestTreasureBandTask"],
