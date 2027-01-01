@@ -20,7 +20,7 @@ from src.patches.startup_patches import install_early_startup_patches
 
 install_early_startup_patches()
 
-version = "v0.12.5"
+version = "v0.13.0"
 
 
 class GuiConfig(TypedDict):
@@ -206,6 +206,12 @@ config: AppConfig = {
         ["src.tasks.onetime.home_incubate_task", "HomeIncubateTask"],
         ["src.tasks.onetime.shiny_treasure_task", "ShinyTreasureTask"],
         ["src.tasks.onetime.commission_daily_task", "CommissionDailyTask"],
+        ["src.tasks.onetime.commission_weekly_task", "CommissionWeeklyTask"],
+        ["src.tasks.onetime.crisis_raid_task", "CrisisRaidTask"],
+        ["src.tasks.onetime.crisis_raid_score_task", "CrisisRaidScoreTask"],
+        ["src.tasks.onetime.abyss_task", "AbyssTask"],
+        ["src.tasks.onetime.kibo_skill_task", "KiboSkillTask"],
+        ["src.tasks.onetime.gift_task", "GiftTask"],
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
         ["src.tasks.onetime.pami_post_task", "PamiPostTask"],
         ["src.tasks.onetime.super_queue_task", "SuperQueueTask"],
